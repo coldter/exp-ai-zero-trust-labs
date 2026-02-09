@@ -1,5 +1,7 @@
 # Zero Trust Networking: Hands-On Course
 
+> ⚠️ **AI-generated practice labs.** These materials help you learn zero-trust concepts through hands-on exercises. Please review all scripts and configurations before running them — run at your own risk.
+
 A practical, vendor-neutral course that teaches zero-trust networking principles
 through 15 self-contained labs. Every lab runs locally using Docker and
 open-source tools -- no cloud accounts required.
