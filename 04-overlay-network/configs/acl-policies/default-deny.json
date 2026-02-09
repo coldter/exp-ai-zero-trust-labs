@@ -1,0 +1,6 @@
+{
+  // default-deny.json -- Zero-trust baseline.
+  // No node can reach any other node. This is the correct starting point
+  // for a zero-trust network. Add explicit allow rules from here.
+  "acls": []
+}

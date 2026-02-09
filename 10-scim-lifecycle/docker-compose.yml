@@ -1,0 +1,112 @@
+# Lab 10: SCIM Provisioning Pipeline
+# Components: Keycloak (IdP), SCIM Bridge, Target App with SCIM endpoints
+
+services:
+  # ──────────────────────────────────────────────
+  # PostgreSQL for Keycloak
+  # ──────────────────────────────────────────────
+  keycloak-db:
+    image: postgres:16-alpine
+    container_name: scim-keycloak-db
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak
+    volumes:
+      - scim-keycloak-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - zt-scim
+
+  # ──────────────────────────────────────────────
+  # Keycloak: Identity Provider (source of truth)
+  # ──────────────────────────────────────────────
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    container_name: scim-keycloak
+    command:
+      - start-dev
+      - --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+    volumes:
+      - ./configs/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+    networks:
+      - zt-scim
+
+  # ──────────────────────────────────────────────
+  # SCIM Bridge: Syncs users from Keycloak to target app
+  # Custom Python service that polls Keycloak Admin API
+  # and pushes changes via SCIM 2.0 to the target app
+  # ──────────────────────────────────────────────
+  scim-bridge:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.bridge
+    container_name: scim-bridge
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: zero-trust
+      KEYCLOAK_ADMIN_USER: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      SCIM_TARGET_URL: http://scim-target-app:8001/scim/v2
+      SCIM_BEARER_TOKEN: scim-bridge-secret-token
+      SYNC_INTERVAL_SECONDS: "30"
+    ports:
+      - "8000:8000"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    networks:
+      - zt-scim
+
+  # ──────────────────────────────────────────────
+  # Target Application: Flask app with SCIM 2.0 endpoints
+  # Stores users/groups in SQLite
+  # ──────────────────────────────────────────────
+  scim-target-app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.target
+    container_name: scim-target-app
+    environment:
+      SCIM_BEARER_TOKEN: scim-bridge-secret-token
+      DATABASE_PATH: /data/scim.db
+    volumes:
+      - scim-target-data:/data
+    ports:
+      - "8001:8001"
+    networks:
+      - zt-scim
+
+volumes:
+  scim-keycloak-db:
+  scim-target-data:
+
+networks:
+  zt-scim:
+    name: zt-scim
+    driver: bridge

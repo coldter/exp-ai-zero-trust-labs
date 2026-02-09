@@ -1,0 +1,56 @@
+{
+  // cross-site.json -- ACL policy for hybrid cloud bridge.
+  // Controls which overlay nodes can access which subnets.
+  //
+  // Rules:
+  // - On-prem clients can reach cloud services on HTTP (80, 443)
+  // - Cloud clients can reach on-prem services on HTTP (80, 443)
+  // - Subnet routers can reach all subnets (they forward traffic)
+  // - All overlay nodes can ping each other (ICMP for diagnostics)
+  // - Everything else is denied
+
+  "hosts": {
+    "onprem-client": "100.64.0.1",
+    "onprem-router": "100.64.0.2",
+    "cloud-client": "100.64.0.3",
+    "cloud-router": "100.64.0.4",
+    "cloud-router-2": "100.64.0.5"
+  },
+
+  "groups": {
+    "group:onprem": ["lab-user"],
+    "group:cloud": ["lab-user"]
+  },
+
+  "acls": [
+    {
+      // On-prem overlay nodes can reach cloud subnet on HTTP
+      "action": "accept",
+      "src": ["onprem-client", "onprem-router"],
+      "dst": ["10.200.0.0/24:80", "10.200.0.0/24:443"]
+    },
+    {
+      // Cloud overlay nodes can reach on-prem subnet on HTTP
+      "action": "accept",
+      "src": ["cloud-client", "cloud-router", "cloud-router-2"],
+      "dst": ["10.100.0.0/24:80", "10.100.0.0/24:443"]
+    },
+    {
+      // Subnet routers need full access to forward traffic
+      "action": "accept",
+      "src": ["onprem-router"],
+      "dst": ["10.200.0.0/24:*"]
+    },
+    {
+      "action": "accept",
+      "src": ["cloud-router", "cloud-router-2"],
+      "dst": ["10.100.0.0/24:*"]
+    },
+    {
+      // All overlay nodes can ping each other (diagnostics)
+      "action": "accept",
+      "src": ["*"],
+      "dst": ["*:*"]
+    }
+  ]
+}

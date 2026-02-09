@@ -1,0 +1,13 @@
+{
+  // allow-all.json -- Completely permissive policy.
+  // WARNING: This is the default when no ACL file is set.
+  // Every node can reach every other node on any port.
+  // NEVER use this in production.
+  "acls": [
+    {
+      "action": "accept",
+      "src": ["*"],
+      "dst": ["*:*"]
+    }
+  ]
+}

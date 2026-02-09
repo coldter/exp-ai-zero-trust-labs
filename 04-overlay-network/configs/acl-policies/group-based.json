@@ -1,0 +1,53 @@
+{
+  // group-based.json -- Access control by team membership.
+  // - "dev" group can reach "service" nodes on HTTP (port 80, 443)
+  // - "ops" group can reach "service" nodes on any port (for management)
+  // - "ops" group can SSH to any node
+  // - No group can reach other groups directly
+
+  "groups": {
+    "group:dev": ["lab-user"],
+    "group:ops": ["lab-user"]
+  },
+
+  // Hosts / aliases for readability
+  "hosts": {
+    "client-1": "100.64.0.1",
+    "client-2": "100.64.0.2",
+    "client-3": "100.64.0.3",
+    "subnet-router": "100.64.0.4"
+  },
+
+  "acls": [
+    {
+      // Dev team can reach service nodes on HTTP
+      "action": "accept",
+      "src": ["client-1"],
+      "dst": ["client-3:80", "client-3:443"]
+    },
+    {
+      // Ops team can reach service nodes on any port
+      "action": "accept",
+      "src": ["client-2"],
+      "dst": ["client-3:*"]
+    },
+    {
+      // Ops team can SSH to any node
+      "action": "accept",
+      "src": ["client-2"],
+      "dst": ["*:22"]
+    },
+    {
+      // All nodes can reach the subnet router (for private net access)
+      "action": "accept",
+      "src": ["*"],
+      "dst": ["subnet-router:*"]
+    },
+    {
+      // All nodes can use ICMP (ping) to the subnet
+      "action": "accept",
+      "src": ["*"],
+      "dst": ["192.168.50.0/24:*"]
+    }
+  ]
+}

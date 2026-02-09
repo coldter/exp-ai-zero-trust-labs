@@ -1,0 +1,9 @@
+# Lab 11: Microsegmentation - Default Compose
+# =============================================
+# This is the segmented version (default/recommended).
+# See docker-compose.flat.yml for the insecure flat network version.
+# See docker-compose.segmented.yml for the explicit segmented version.
+
+# This file simply references the segmented compose as the default.
+include:
+  - docker-compose.segmented.yml

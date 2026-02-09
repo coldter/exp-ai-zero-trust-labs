@@ -1,0 +1,155 @@
+# Lab 04: Overlay Network with Headscale & ACLs
+#
+# Components:
+#   - headscale: open-source Tailscale coordination server
+#   - client-1, client-2, client-3: Tailscale client nodes
+#   - subnet-router: Tailscale node that advertises the private network
+#   - web-app: private service accessible only through the subnet router
+#
+# Networks:
+#   - headscale-net: underlay network for all Tailscale clients and Headscale
+#   - private-net: isolated network with private services (192.168.50.0/24)
+
+services:
+  # ── Headscale Coordination Server ─────────────────────────
+  headscale:
+    image: headscale/headscale:0.23.0
+    container_name: headscale
+    hostname: headscale
+    volumes:
+      - headscale-data:/var/lib/headscale
+      - ./configs/headscale-config.yaml:/etc/headscale/config.yaml:ro
+      - ./configs/acl-policies:/etc/headscale/acl-policies:ro
+    ports:
+      - "8080:8080"     # gRPC / HTTP API
+    command: serve
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.10
+    restart: unless-stopped
+
+  # ── Tailscale Client 1 (dev team) ─────────────────────────
+  client-1:
+    image: tailscale/tailscale:v1.76.1
+    container_name: client-1
+    hostname: client-1
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - client1-state:/var/lib/tailscale
+      - ./scripts:/scripts:ro
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY_CLIENT1:-}
+      - TS_EXTRA_ARGS=--login-server=http://172.30.0.10:8080
+      - TS_HOSTNAME=client-1
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.11
+    depends_on:
+      - headscale
+    restart: unless-stopped
+
+  # ── Tailscale Client 2 (ops team) ─────────────────────────
+  client-2:
+    image: tailscale/tailscale:v1.76.1
+    container_name: client-2
+    hostname: client-2
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - client2-state:/var/lib/tailscale
+      - ./scripts:/scripts:ro
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY_CLIENT2:-}
+      - TS_EXTRA_ARGS=--login-server=http://172.30.0.10:8080
+      - TS_HOSTNAME=client-2
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.12
+    depends_on:
+      - headscale
+    restart: unless-stopped
+
+  # ── Tailscale Client 3 (service) ──────────────────────────
+  client-3:
+    image: tailscale/tailscale:v1.76.1
+    container_name: client-3
+    hostname: client-3
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - client3-state:/var/lib/tailscale
+      - ./scripts:/scripts:ro
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY_CLIENT3:-}
+      - TS_EXTRA_ARGS=--login-server=http://172.30.0.10:8080
+      - TS_HOSTNAME=client-3
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.13
+    depends_on:
+      - headscale
+    restart: unless-stopped
+
+  # ── Subnet Router ─────────────────────────────────────────
+  # Bridges the overlay (100.64.x.x) to the private network (192.168.50.0/24)
+  subnet-router:
+    image: tailscale/tailscale:v1.76.1
+    container_name: subnet-router
+    hostname: subnet-router
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - subrouter-state:/var/lib/tailscale
+      - ./scripts:/scripts:ro
+    environment:
+      - TS_AUTHKEY=${TS_AUTHKEY_SUBROUTER:-}
+      - TS_EXTRA_ARGS=--login-server=http://172.30.0.10:8080 --advertise-routes=192.168.50.0/24
+      - TS_HOSTNAME=subnet-router
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.14
+      private-net:
+        ipv4_address: 192.168.50.2
+    depends_on:
+      - headscale
+    restart: unless-stopped
+
+  # ── Private Web App (not on overlay) ──────────────────────
+  # Only reachable through the subnet router
+  web-app:
+    image: nginx:alpine
+    container_name: web-app
+    hostname: web-app
+    networks:
+      private-net:
+        ipv4_address: 192.168.50.10
+    volumes:
+      - ./configs/web-app/index.html:/usr/share/nginx/html/index.html:ro
+    restart: unless-stopped
+
+networks:
+  headscale-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  private-net:
+    driver: bridge
+    internal: true      # No external access -- truly isolated
+    ipam:
+      config:
+        - subnet: 192.168.50.0/24
+
+volumes:
+  headscale-data:
+  client1-state:
+  client2-state:
+  client3-state:
+  subrouter-state:

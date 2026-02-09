@@ -1,0 +1,122 @@
+# =============================================================================
+# Zero Trust Networking Course - Git Attributes
+# =============================================================================
+#
+# This file ensures consistent line endings and proper handling of
+# text vs binary files across different operating systems.
+#
+# References:
+# - https://git-scm.com/docs/gitattributes
+# - https://www.git-scm.com/book/en/v2/Customizing-Git-Git-Attributes
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Auto-detect text files and normalize line endings to LF
+# -----------------------------------------------------------------------------
+* text=auto eol=lf
+
+# -----------------------------------------------------------------------------
+# Shell scripts - must have LF line endings
+# -----------------------------------------------------------------------------
+*.sh text eol=lf
+*.bash text eol=lf
+*.zsh text eol=lf
+
+# Scripts without extension that should be treated as shell scripts
+prereq-check.sh text eol=lf
+cleanup-all.sh text eol=lf
+verify.sh text eol=lf
+
+# -----------------------------------------------------------------------------
+# Makefiles - must have LF line endings (tabs are significant)
+# -----------------------------------------------------------------------------
+Makefile text eol=lf
+*.mk text eol=lf
+
+# -----------------------------------------------------------------------------
+# Docker files
+# -----------------------------------------------------------------------------
+Dockerfile text eol=lf
+docker-compose*.yml text eol=lf
+docker-compose*.yaml text eol=lf
+.dockerignore text eol=lf
+
+# -----------------------------------------------------------------------------
+# Configuration files
+# -----------------------------------------------------------------------------
+*.yml text eol=lf
+*.yaml text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+*.ini text eol=lf
+*.conf text eol=lf
+*.cnf text eol=lf
+*.properties text eol=lf
+*.env text eol=lf
+*.env.* text eol=lf
+
+# -----------------------------------------------------------------------------
+# Documentation
+# -----------------------------------------------------------------------------
+*.md text eol=lf
+*.txt text eol=lf
+LICENSE text eol=lf
+
+# -----------------------------------------------------------------------------
+# Source code
+# -----------------------------------------------------------------------------
+*.py text eol=lf
+*.pyi text eol=lf
+*.js text eol=lf
+*.ts text eol=lf
+*.go text eol=lf
+*.rs text eol=lf
+*.java text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.cpp text eol=lf
+*.hpp text eol=lf
+
+# -----------------------------------------------------------------------------
+# Web files
+# -----------------------------------------------------------------------------
+*.html text eol=lf
+*.css text eol=lf
+*.htm text eol=lf
+*.xml text eol=lf
+*.svg text eol=lf
+
+# -----------------------------------------------------------------------------
+# Binary files - do not treat as text
+# -----------------------------------------------------------------------------
+
+# Images
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg binary
+*.webp binary
+
+# Archives
+*.zip binary
+*.tar binary
+*.tar.gz binary
+*.tgz binary
+*.gz binary
+*.bz2 binary
+*.7z binary
+*.rar binary
+
+# Certificates (binary formats)
+*.p12 binary
+*.pfx binary
+*.der binary
+
+# Other binaries
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary

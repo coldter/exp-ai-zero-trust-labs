@@ -1,0 +1,40 @@
+# Prometheus Configuration for Zero-Trust Observability Lab
+# =========================================================
+# Prometheus scrapes metrics endpoints at regular intervals and stores
+# time-series data. It also evaluates alert rules.
+
+global:
+  # How often to scrape targets (15s is standard; 5s for lab responsiveness)
+  scrape_interval: 5s
+  # How often to evaluate alert rules
+  evaluation_interval: 5s
+
+# Alert rules file -- defines when to fire alerts
+rule_files:
+  - /etc/prometheus/alert-rules.yml
+
+# Where to send alerts when they fire
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+# Scrape configurations -- what to collect metrics from
+scrape_configs:
+  # Prometheus monitors itself
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+
+  # Event generator exposes auth/access metrics on /metrics
+  - job_name: 'event-generator'
+    static_configs:
+      - targets: ['event-generator:8080']
+    # Scrape every 5 seconds for responsive dashboards in the lab
+    scrape_interval: 5s
+
+  # Loki metrics (operational health)
+  - job_name: 'loki'
+    static_configs:
+      - targets: ['loki:3100']

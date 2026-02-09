@@ -1,0 +1,167 @@
+# Lab 07: Identity-Aware Proxy with Pomerium
+#
+# Architecture:
+#   Keycloak    -- Identity Provider (OIDC)
+#   Pomerium    -- Identity-Aware Proxy (routes + policies)
+#   public-app  -- Accessible to any authenticated user
+#   internal-app -- Accessible to admin and developer groups
+#   admin-app   -- Accessible to admin group only
+#
+# Users:
+#   alice / alice123   -- admin group
+#   bob / bob123       -- developer group
+#   charlie / charlie123 -- viewer group
+
+services:
+  # ---------------------------------------------------------------
+  # Keycloak: Identity Provider (OIDC)
+  # ---------------------------------------------------------------
+  keycloak-db:
+    image: postgres:16-alpine
+    container_name: iap-keycloak-db
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak-db-password
+    volumes:
+      - keycloak-db-data:/var/lib/postgresql/data
+    networks:
+      - iap-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    container_name: iap-keycloak
+    hostname: keycloak
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    command:
+      - start-dev
+      - --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: keycloak-db
+      KC_DB_URL_DATABASE: keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak-db-password
+      KC_HOSTNAME: keycloak
+      KC_HOSTNAME_PORT: "8080"
+      KC_HTTP_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HEALTH_ENABLED: "true"
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    volumes:
+      - ./configs/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    ports:
+      - "8080:8080"
+    networks:
+      - iap-net
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # ---------------------------------------------------------------
+  # Pomerium: Identity-Aware Proxy
+  # ---------------------------------------------------------------
+  pomerium:
+    image: pomerium/pomerium:latest
+    container_name: iap-pomerium
+    hostname: pomerium
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    environment:
+      # Pomerium reads config from this file
+      POMERIUM_CONFIG: /etc/pomerium/config.yaml
+    volumes:
+      - ./configs/pomerium-config.yaml:/etc/pomerium/config.yaml:ro
+    ports:
+      - "443:443"
+      - "9090:9090"
+    networks:
+      - iap-net
+    healthcheck:
+      test: ["CMD", "wget", "--no-check-certificate", "-q", "-O", "/dev/null", "https://localhost:443/ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  # ---------------------------------------------------------------
+  # Backend Applications
+  # ---------------------------------------------------------------
+
+  # Public app: any authenticated user can access
+  public-app:
+    build:
+      context: ./apps/public-app
+      dockerfile: Dockerfile
+    container_name: iap-public-app
+    hostname: public-app
+    environment:
+      APP_NAME: "Public Application"
+      APP_COLOR: "#4CAF50"
+      LISTEN_PORT: "3000"
+    networks:
+      - iap-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Internal app: admin and developer groups only
+  internal-app:
+    build:
+      context: ./apps/internal-app
+      dockerfile: Dockerfile
+    container_name: iap-internal-app
+    hostname: internal-app
+    environment:
+      APP_NAME: "Internal Application"
+      APP_COLOR: "#2196F3"
+      LISTEN_PORT: "3000"
+    networks:
+      - iap-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Admin app: admin group only
+  admin-app:
+    build:
+      context: ./apps/admin-app
+      dockerfile: Dockerfile
+    container_name: iap-admin-app
+    hostname: admin-app
+    environment:
+      APP_NAME: "Admin Application"
+      APP_COLOR: "#F44336"
+      LISTEN_PORT: "3000"
+    networks:
+      - iap-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:3000/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  keycloak-db-data:
+    name: lab07-keycloak-db-data
+
+networks:
+  iap-net:
+    name: lab07-iap-network
+    driver: bridge

@@ -1,0 +1,151 @@
+# =============================================================================
+# Zero Trust Networking Course - Git Ignore
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Generated Credentials & Secrets (Security Critical)
+# -----------------------------------------------------------------------------
+
+# Certificates and keys
+*.pem
+*.key
+*.crt
+*.cer
+*.der
+*.p12
+*.pfx
+
+# SSH keys
+*.pub
+!*.pub.sample
+id_rsa
+id_ed25519
+id_ecdsa
+ssh_host_*_key
+
+# WireGuard keys
+*.private
+*.public
+wg-private-*
+wg-public-*
+
+# Generated environment files with secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Token files
+*.token
+.bearer
+.cookies
+
+# Vault unseal keys and root tokens
+unseal.key
+root.token
+recovery.key
+
+# -----------------------------------------------------------------------------
+# Generated Files & Directories
+# -----------------------------------------------------------------------------
+
+# Lab-specific generated configs (see also per-lab .gitignore files)
+**/configs/keys/
+**/configs/active/
+**/configs/.active-topology
+**/generated/
+**/output/
+**/certs/
+**/ca/
+**/data/
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Log files
+*.log
+logs/
+
+# PID files
+*.pid
+
+# -----------------------------------------------------------------------------
+# Docker & Infrastructure
+# -----------------------------------------------------------------------------
+
+# Docker volumes (if persisted locally)
+volumes/
+volume/
+
+# Terraform state (if used in future)
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# Kubernetes kubeconfig backups
+kubeconfig.backup*
+
+# -----------------------------------------------------------------------------
+# OS & Editor Files
+# -----------------------------------------------------------------------------
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+*.stackdump
+[Dd]esktop.ini
+
+# Linux
+*~
+.nfs*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.*.swp
+.*.swo
+*.sublime-*
+
+# -----------------------------------------------------------------------------
+# Language-Specific
+# -----------------------------------------------------------------------------
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.mypy_cache/
+
+# Node.js (if any labs add it)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# -----------------------------------------------------------------------------
+# Temporary & Backup Files
+# -----------------------------------------------------------------------------
+*.tmp
+*.temp
+*.bak
+*.backup
+*.orig
+*.rej

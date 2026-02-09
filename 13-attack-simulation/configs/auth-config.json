@@ -1,0 +1,28 @@
+{
+    "_comment": "Auth server configuration for Lab 13",
+    "_comment2": "Adjust these values to see how they affect attack outcomes",
+
+    "token_ttl_seconds": 3600,
+    "token_algorithm": "HS256",
+
+    "rate_limit_enabled": false,
+    "rate_limit_max_attempts": 100,
+    "rate_limit_window_seconds": 300,
+
+    "log_level": "debug",
+    "log_tokens_in_debug": true,
+
+    "users": {
+        "alice":   { "password": "alice-secure-pass-2024", "role": "admin",    "department": "engineering" },
+        "bob":     { "password": "bob-secure-pass-2024",   "role": "user",     "department": "sales" },
+        "charlie": { "password": "charlie-pass-2024",      "role": "user",     "department": "support" },
+        "diana":   { "password": "diana-pass-2024",        "role": "readonly", "department": "finance" },
+        "eve":     { "password": "password123",            "role": "user",     "department": "marketing" }
+    },
+
+    "endpoints_by_role": {
+        "admin":    ["/api/users", "/api/data", "/api/admin", "/api/export", "/api/audit"],
+        "user":     ["/api/users", "/api/data"],
+        "readonly": ["/api/data"]
+    }
+}

@@ -1,0 +1,59 @@
+# Promtail Configuration for Zero-Trust Observability Lab
+# =======================================================
+# Promtail is the log collector. It tails log files and ships them to Loki.
+# Think of it as the "shipper" in the logging pipeline.
+
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+# Where Promtail tracks its read position (so it survives restarts)
+positions:
+  filename: /tmp/positions.yaml
+
+# Where to send logs
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+# What to scrape
+scrape_configs:
+  # ---------------------------------------------------------------------------
+  # Scrape the event generator's structured JSON log file
+  # ---------------------------------------------------------------------------
+  - job_name: event-generator
+    static_configs:
+      - targets:
+          - localhost
+        labels:
+          job: event-generator
+          __path__: /var/log/app/events.log
+
+    # Pipeline stages parse the JSON logs and extract labels for Loki indexing.
+    # Labels let you query efficiently: {user="alice", event_type="auth_failure"}
+    pipeline_stages:
+      # Parse JSON log lines
+      - json:
+          expressions:
+            timestamp: timestamp
+            event_type: event_type
+            user: user
+            source_ip: source_ip
+            severity: severity
+            correlation_id: correlation_id
+            service: service
+
+      # Use the log's own timestamp (not ingestion time)
+      - timestamp:
+          source: timestamp
+          format: "2006-01-02T15:04:05.000Z"
+
+      # Promote selected fields to Loki labels for fast querying
+      # Note: too many labels hurts performance. Pick high-value fields only.
+      - labels:
+          event_type:
+          severity:
+          service:
+
+      # Add a structured metadata output stage
+      - output:
+          source: event_type

@@ -1,0 +1,37 @@
+{
+  // tag-based.json -- Access control by workload tags.
+  // Tags identify what a machine DOES, not who owns it.
+  // This decouples access policy from user identity.
+  //
+  // Tags used:
+  //   tag:web-server  -- serves HTTP traffic
+  //   tag:monitoring  -- can reach any node for health checks
+  //   tag:internal    -- can reach internal services only
+
+  "tagOwners": {
+    "tag:web-server":  ["lab-user"],
+    "tag:monitoring":  ["lab-user"],
+    "tag:internal":    ["lab-user"]
+  },
+
+  "acls": [
+    {
+      // Monitoring-tagged nodes can reach everything (health checks)
+      "action": "accept",
+      "src": ["tag:monitoring"],
+      "dst": ["*:*"]
+    },
+    {
+      // Any node can reach web servers on HTTP ports
+      "action": "accept",
+      "src": ["*"],
+      "dst": ["tag:web-server:80", "tag:web-server:443"]
+    },
+    {
+      // Internal nodes can reach the subnet router
+      "action": "accept",
+      "src": ["tag:internal"],
+      "dst": ["192.168.50.0/24:*"]
+    }
+  ]
+}

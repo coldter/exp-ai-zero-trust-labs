@@ -1,0 +1,85 @@
+# Lab 09: Policy-as-Code with Open Policy Agent
+#
+# Services:
+#   - opa:           Open Policy Agent server
+#   - api:           Sample Python API that delegates auth to OPA
+#   - bundle-server: Nginx serving policy bundles over HTTP
+
+services:
+  # ---------------------------------------------------------------
+  # Open Policy Agent
+  # Runs as a server, evaluates Rego policies against input data.
+  # Configured to fetch policy bundles from the bundle server.
+  # ---------------------------------------------------------------
+  opa:
+    image: openpolicyagent/opa:0.60.0
+    container_name: opa-server
+    ports:
+      - "8181:8181"
+    command:
+      - "run"
+      - "--server"
+      - "--addr=0.0.0.0:8181"
+      - "--log-level=info"
+      - "--set=decision_logs.console=true"
+      - "--config-file=/etc/opa/config.yaml"
+    volumes:
+      # Policies loaded directly (also available via bundle)
+      - ./policies:/policies
+      - ./configs/opa-config.yaml:/etc/opa/config.yaml:ro
+    networks:
+      - opa-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8181/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      bundle-server:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------
+  # Sample API Application
+  # A Python Flask app that checks OPA before allowing operations.
+  # Demonstrates the "decoupled authorization" pattern.
+  # ---------------------------------------------------------------
+  api:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: opa-sample-api
+    ports:
+      - "8080:8080"
+    environment:
+      OPA_URL: http://opa:8181
+      FLASK_PORT: "8080"
+    depends_on:
+      opa:
+        condition: service_healthy
+    networks:
+      - opa-net
+
+  # ---------------------------------------------------------------
+  # Bundle Server (Nginx)
+  # Serves policy bundles over HTTP. In production this would be
+  # an S3 bucket, GCS, or a Git-backed bundle server.
+  # ---------------------------------------------------------------
+  bundle-server:
+    image: nginx:1.25-alpine
+    container_name: opa-bundle-server
+    ports:
+      - "8888:80"
+    volumes:
+      - ./bundles:/usr/share/nginx/html:ro
+      - ./configs/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - opa-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:80/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+
+networks:
+  opa-net:
+    driver: bridge

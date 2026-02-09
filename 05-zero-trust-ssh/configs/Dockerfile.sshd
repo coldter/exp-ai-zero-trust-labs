@@ -1,0 +1,25 @@
+# SSH Server container with certificate authentication
+# Used for both ssh-server-1 and ssh-server-2
+
+FROM alpine:3.19
+
+RUN apk add --no-cache \
+    openssh-server \
+    openssh-client \
+    bash \
+    curl \
+    step-cli
+
+# Create SSH host key directory
+RUN mkdir -p /etc/ssh/keys /etc/ssh/auth_principals
+
+# Generate host keys (will be replaced by CA-signed certs)
+RUN ssh-keygen -A
+
+# Copy entrypoint script
+COPY configs/sshd-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 22
+
+ENTRYPOINT ["/entrypoint.sh"]

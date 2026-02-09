@@ -1,0 +1,23 @@
+# base-network.yml -- Shared Docker network for cross-lab communication.
+#
+# Labs that need to talk to services from other labs can include this
+# network in their docker-compose.yml:
+#
+#   networks:
+#     lab-net:
+#       external: true
+#       name: zero-trust-lab-net
+#
+# Create the network before use:
+#   docker network create zero-trust-lab-net
+#
+# Or use this file directly:
+#   docker compose -f shared/docker/base-network.yml up
+
+networks:
+  zero-trust-lab-net:
+    name: zero-trust-lab-net
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16

@@ -1,0 +1,93 @@
+{
+  "id": "zero-trust",
+  "realm": "zero-trust",
+  "displayName": "Zero Trust Lab - SCIM",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Administrator role"
+      },
+      {
+        "name": "developer",
+        "description": "Developer role"
+      },
+      {
+        "name": "contractor",
+        "description": "Contractor role"
+      }
+    ]
+  },
+  "groups": [
+    {
+      "name": "admin",
+      "path": "/admin"
+    },
+    {
+      "name": "developer",
+      "path": "/developer"
+    },
+    {
+      "name": "contractor",
+      "path": "/contractor"
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Admin",
+      "email": "alice@zero-trust.lab",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "alice",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["admin", "default-roles-zero-trust"],
+      "groups": ["/admin"]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Bob",
+      "lastName": "Developer",
+      "email": "bob@zero-trust.lab",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "bob",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["developer", "default-roles-zero-trust"],
+      "groups": ["/developer"]
+    },
+    {
+      "username": "charlie",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Charlie",
+      "lastName": "Contractor",
+      "email": "charlie@zero-trust.lab",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "charlie",
+          "temporary": false
+        }
+      ],
+      "realmRoles": ["contractor", "default-roles-zero-trust"],
+      "groups": ["/contractor"]
+    }
+  ]
+}

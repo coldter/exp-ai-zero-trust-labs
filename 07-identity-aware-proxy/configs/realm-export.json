@@ -1,0 +1,170 @@
+{
+  "realm": "zero-trust",
+  "enabled": true,
+  "displayName": "Zero Trust Lab",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "editUsernameAllowed": false,
+  "bruteForceProtected": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Administrator role with full access"
+      },
+      {
+        "name": "developer",
+        "description": "Developer role with access to internal tools"
+      },
+      {
+        "name": "viewer",
+        "description": "Viewer role with read-only access"
+      }
+    ]
+  },
+  "groups": [
+    {
+      "name": "admin",
+      "path": "/admin",
+      "realmRoles": ["admin"]
+    },
+    {
+      "name": "developer",
+      "path": "/developer",
+      "realmRoles": ["developer"]
+    },
+    {
+      "name": "viewer",
+      "path": "/viewer",
+      "realmRoles": ["viewer"]
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "enabled": true,
+      "email": "alice@example.org",
+      "firstName": "Alice",
+      "lastName": "Admin",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "alice123",
+          "temporary": false
+        }
+      ],
+      "groups": ["/admin"],
+      "realmRoles": ["admin"]
+    },
+    {
+      "username": "bob",
+      "enabled": true,
+      "email": "bob@example.org",
+      "firstName": "Bob",
+      "lastName": "Developer",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "bob123",
+          "temporary": false
+        }
+      ],
+      "groups": ["/developer"],
+      "realmRoles": ["developer"]
+    },
+    {
+      "username": "charlie",
+      "enabled": true,
+      "email": "charlie@example.org",
+      "firstName": "Charlie",
+      "lastName": "Viewer",
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "charlie123",
+          "temporary": false
+        }
+      ],
+      "groups": ["/viewer"],
+      "realmRoles": ["viewer"]
+    }
+  ],
+  "clients": [
+    {
+      "clientId": "pomerium",
+      "name": "Pomerium Identity-Aware Proxy",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "pomerium-client-secret",
+      "redirectUris": [
+        "https://authenticate.localhost.pomerium.io/oauth2/callback",
+        "https://*.localhost.pomerium.io/oauth2/callback"
+      ],
+      "webOrigins": [
+        "https://authenticate.localhost.pomerium.io",
+        "https://*.localhost.pomerium.io"
+      ],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "authorizationServicesEnabled": false,
+      "fullScopeAllowed": true,
+      "defaultClientScopes": [
+        "openid",
+        "profile",
+        "email",
+        "roles"
+      ],
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "groups",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "realm-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "claim.name": "roles",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "roles",
+      "description": "Realm roles scope",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "true"
+      }
+    }
+  ],
+  "scopeMappings": [
+    {
+      "client": "pomerium",
+      "roles": ["admin", "developer", "viewer"]
+    }
+  ]
+}

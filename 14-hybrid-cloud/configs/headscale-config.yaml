@@ -1,0 +1,46 @@
+# Headscale configuration for Lab 14: Hybrid Cloud Bridge
+# Open-source Tailscale coordination server.
+
+server_url: http://172.30.0.10:8080
+listen_addr: 0.0.0.0:8080
+metrics_listen_addr: 0.0.0.0:9090
+
+ip_prefixes:
+  - 100.64.0.0/10
+
+derp:
+  server:
+    enabled: false
+  urls: []
+  paths: []
+  auto_update_enabled: false
+  update_frequency: 24h
+
+tls_cert_path: ""
+tls_key_path: ""
+
+db_type: sqlite3
+db_path: /var/lib/headscale/db.sqlite
+
+ephemeral_node_inactivity_timeout: 30m
+
+dns:
+  magic_dns: true
+  base_domain: lab.internal
+  nameservers:
+    global:
+      - 8.8.8.8
+
+log:
+  level: info
+
+policy:
+  path: ""
+  mode: file
+
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+
+prefixes:
+  v4: 100.64.0.0/10
+  allocation: sequential

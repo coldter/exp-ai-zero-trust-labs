@@ -1,0 +1,102 @@
+# Lab 11: FLAT NETWORK (INSECURE)
+# ================================
+# All services on a single Docker network.
+# This simulates a traditional flat corporate network.
+# Any compromised service can reach every other service.
+
+services:
+  # ---------------------------------------------------------------
+  # Frontend - Web application serving static content
+  # ---------------------------------------------------------------
+  frontend:
+    image: nginx:1.25-alpine
+    container_name: seg-frontend
+    volumes:
+      - ./services/frontend/index.html:/usr/share/nginx/html/index.html:ro
+      - ./services/frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - flat-network
+    labels:
+      app.zone: "dmz"
+      app.tier: "frontend"
+
+  # ---------------------------------------------------------------
+  # API Gateway - Routes requests to backend services
+  # ---------------------------------------------------------------
+  api-gateway:
+    image: nginx:1.25-alpine
+    container_name: seg-api-gateway
+    volumes:
+      - ./services/api-gateway/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - flat-network
+    labels:
+      app.zone: "middleware"
+      app.tier: "gateway"
+
+  # ---------------------------------------------------------------
+  # User Service - Handles user operations
+  # ---------------------------------------------------------------
+  user-service:
+    image: python:3.12-alpine
+    container_name: seg-user-service
+    command: python /app/server.py
+    volumes:
+      - ./services/user-service/server.py:/app/server.py:ro
+    networks:
+      - flat-network
+    labels:
+      app.zone: "backend"
+      app.tier: "service"
+
+  # ---------------------------------------------------------------
+  # Payment Service - Handles payment operations (sensitive!)
+  # ---------------------------------------------------------------
+  payment-service:
+    image: python:3.12-alpine
+    container_name: seg-payment-service
+    command: python /app/server.py
+    volumes:
+      - ./services/payment-service/server.py:/app/server.py:ro
+    networks:
+      - flat-network
+    labels:
+      app.zone: "backend"
+      app.tier: "service"
+      app.sensitivity: "high"
+
+  # ---------------------------------------------------------------
+  # Database - PostgreSQL storing application data
+  # ---------------------------------------------------------------
+  database:
+    image: postgres:16-alpine
+    container_name: seg-database
+    environment:
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: apppassword
+      POSTGRES_DB: appdb
+    networks:
+      - flat-network
+    labels:
+      app.zone: "data"
+      app.tier: "database"
+      app.sensitivity: "critical"
+
+  # ---------------------------------------------------------------
+  # Attacker - Simulates a compromised container
+  # Has curl, nmap-ncat, and other network tools
+  # ---------------------------------------------------------------
+  attacker:
+    image: alpine:3.19
+    container_name: seg-attacker
+    command: sleep infinity
+    networks:
+      - flat-network
+    labels:
+      app.zone: "compromised"
+
+# Single flat network -- everyone can talk to everyone
+networks:
+  flat-network:
+    driver: bridge
+    name: seg-flat-network

@@ -1,0 +1,148 @@
+# Lab 13: Credential Compromise Simulation
+#
+# This compose file creates a realistic (but controlled) target environment
+# for simulating credential-based attacks. All "attacks" are educational --
+# they use curl and bash against your own containers.
+#
+# Components:
+#   auth-server  -- Issues and validates JWT tokens
+#   api-server   -- A resource API that requires valid tokens
+#   database     -- PostgreSQL with sample data
+#   attacker     -- Alpine container with attack tools (curl, jq, ncat)
+#   log-collector -- Collects logs from all services for timeline reconstruction
+
+services:
+  # ---------------------------------------------------------------------------
+  # Auth Server -- Issues JWT tokens, logs all auth events
+  # A lightweight auth service that issues tokens and validates them.
+  # Intentionally has a vulnerability: tokens appear in debug logs.
+  # ---------------------------------------------------------------------------
+  auth-server:
+    build:
+      context: ./services/auth-server
+      dockerfile: Dockerfile
+    container_name: zt-auth-server
+    ports:
+      - "8081:8081"
+    environment:
+      - JWT_SECRET=lab13-secret-key-change-in-production
+      - TOKEN_TTL=3600
+      - RATE_LIMIT_ENABLED=false
+      - RATE_LIMIT_MAX=100
+      - LOG_LEVEL=debug
+    volumes:
+      - auth-logs:/var/log/auth
+      - ./configs/auth-config.json:/etc/auth/config.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8081/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - zt-attack-net
+
+  # ---------------------------------------------------------------------------
+  # API Server -- Resource API protected by token validation
+  # Accepts requests with valid tokens and returns data.
+  # Tracks all access for blast radius measurement.
+  # ---------------------------------------------------------------------------
+  api-server:
+    build:
+      context: ./services/api-server
+      dockerfile: Dockerfile
+    container_name: zt-api-server
+    ports:
+      - "8082:8082"
+    environment:
+      - AUTH_SERVER_URL=http://auth-server:8081
+      - DB_HOST=database
+      - DB_PORT=5432
+      - DB_USER=appuser
+      - DB_PASSWORD=apppassword
+      - DB_NAME=labdata
+    volumes:
+      - api-logs:/var/log/api
+    depends_on:
+      auth-server:
+        condition: service_healthy
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8082/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - zt-attack-net
+
+  # ---------------------------------------------------------------------------
+  # Database -- PostgreSQL with sample data
+  # Contains "sensitive" records (sample data for blast radius measurement).
+  # ---------------------------------------------------------------------------
+  database:
+    image: postgres:16-alpine
+    container_name: zt-database
+    environment:
+      - POSTGRES_USER=appuser
+      - POSTGRES_PASSWORD=apppassword
+      - POSTGRES_DB=labdata
+    volumes:
+      - ./services/database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U appuser -d labdata"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - zt-attack-net
+
+  # ---------------------------------------------------------------------------
+  # Attacker Container -- Simulates an adversary
+  # A minimal Alpine container with network tools for running attack scripts.
+  # The scenarios/ directory is mounted so you can read and modify scripts.
+  # ---------------------------------------------------------------------------
+  attacker:
+    image: alpine:3.19
+    container_name: zt-attacker
+    command: ["sleep", "infinity"]
+    volumes:
+      - ./scenarios:/attack/scenarios:ro
+      - ./scripts:/attack/scripts:ro
+      - attack-logs:/var/log/attack
+      - auth-logs:/var/log/auth:ro
+      - api-logs:/var/log/api:ro
+    depends_on:
+      auth-server:
+        condition: service_healthy
+      api-server:
+        condition: service_healthy
+    networks:
+      - zt-attack-net
+
+  # ---------------------------------------------------------------------------
+  # Log Collector -- Aggregates logs for timeline reconstruction
+  # ---------------------------------------------------------------------------
+  log-collector:
+    image: alpine:3.19
+    container_name: zt-log-collector
+    command: ["sleep", "infinity"]
+    volumes:
+      - auth-logs:/var/log/auth:ro
+      - api-logs:/var/log/api:ro
+      - attack-logs:/var/log/attack:ro
+    networks:
+      - zt-attack-net
+
+volumes:
+  auth-logs:
+  api-logs:
+  db-data:
+  attack-logs:
+
+networks:
+  zt-attack-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16

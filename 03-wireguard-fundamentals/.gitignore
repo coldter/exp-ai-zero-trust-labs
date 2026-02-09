@@ -1,0 +1,6 @@
+# Generated keys (contain secrets)
+configs/keys/
+# Active topology configs (generated from keys)
+configs/active/
+# Topology state
+configs/.active-topology

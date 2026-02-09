@@ -1,0 +1,155 @@
+# Lab 06: Workload Identity with SPIFFE/SPIRE
+#
+# Architecture:
+#   spire-server  -- Central identity authority (issues SVIDs)
+#   spire-agent   -- Node agent (attests workloads on this node)
+#   frontend      -- Simple HTTP service with SPIFFE identity
+#   backend       -- Simple HTTP service with SPIFFE identity
+#   database      -- Simple HTTP service simulating a DB with SPIFFE identity
+#
+# SPIRE issues short-lived X.509 SVIDs to workloads automatically.
+# No manual certificate management is needed.
+
+services:
+  # ---------------------------------------------------------------
+  # SPIRE Server: The trust authority for the trust domain
+  # ---------------------------------------------------------------
+  spire-server:
+    image: ghcr.io/spiffe/spire-server:1.11.1
+    container_name: spire-server
+    hostname: spire-server
+    command: ["-config", "/etc/spire/server.conf"]
+    volumes:
+      - ./configs/spire-server.conf:/etc/spire/server.conf:ro
+      - spire-server-data:/opt/spire/data
+      - shared-spire:/opt/spire/shared
+    ports:
+      - "8081:8081"
+    networks:
+      - spire-net
+    healthcheck:
+      test: ["CMD", "/opt/spire/bin/spire-server", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 15s
+
+  # ---------------------------------------------------------------
+  # SPIRE Agent: Runs on each node, attests workloads
+  # ---------------------------------------------------------------
+  spire-agent:
+    image: ghcr.io/spiffe/spire-agent:1.11.1
+    container_name: spire-agent
+    hostname: spire-agent
+    depends_on:
+      spire-server:
+        condition: service_healthy
+    command: ["-config", "/etc/spire/agent.conf"]
+    volumes:
+      - ./configs/spire-agent.conf:/etc/spire/agent.conf:ro
+      - shared-spire:/opt/spire/shared
+      - spire-agent-data:/opt/spire/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - agent-sockets:/opt/spire/sockets
+    networks:
+      - spire-net
+    healthcheck:
+      test: ["CMD", "/opt/spire/bin/spire-agent", "healthcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  # ---------------------------------------------------------------
+  # Workload registration: creates SPIFFE registration entries
+  # ---------------------------------------------------------------
+  registrar:
+    image: ghcr.io/spiffe/spire-server:1.11.1
+    container_name: spire-registrar
+    depends_on:
+      spire-agent:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/scripts/register-workloads.sh"]
+    volumes:
+      - ./scripts:/scripts:ro
+      - shared-spire:/opt/spire/shared
+    networks:
+      - spire-net
+
+  # ---------------------------------------------------------------
+  # Frontend: Web-facing service with SPIFFE identity
+  # ---------------------------------------------------------------
+  frontend:
+    build:
+      context: ./apps/frontend
+      dockerfile: Dockerfile
+    container_name: spire-frontend
+    hostname: frontend
+    depends_on:
+      registrar:
+        condition: service_completed_successfully
+    environment:
+      SERVICE_NAME: "frontend"
+      BACKEND_URL: "https://backend:8443"
+      LISTEN_PORT: "8080"
+      SPIFFE_ENDPOINT_SOCKET: "unix:///opt/spire/sockets/agent.sock"
+    labels:
+      - "spiffe.io/spiffe-id=spiffe://example.org/frontend"
+    volumes:
+      - agent-sockets:/opt/spire/sockets:ro
+    ports:
+      - "8080:8080"
+    networks:
+      - spire-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 10s
+
+  # ---------------------------------------------------------------
+  # Backend: API service with SPIFFE identity
+  # ---------------------------------------------------------------
+  backend:
+    build:
+      context: ./apps/backend
+      dockerfile: Dockerfile
+    container_name: spire-backend
+    hostname: backend
+    depends_on:
+      registrar:
+        condition: service_completed_successfully
+    environment:
+      SERVICE_NAME: "backend"
+      LISTEN_PORT: "8443"
+      SPIFFE_ENDPOINT_SOCKET: "unix:///opt/spire/sockets/agent.sock"
+    labels:
+      - "spiffe.io/spiffe-id=spiffe://example.org/backend"
+    volumes:
+      - agent-sockets:/opt/spire/sockets:ro
+    ports:
+      - "8443:8443"
+    networks:
+      - spire-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8081/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 10s
+
+volumes:
+  spire-server-data:
+    name: lab06-spire-server-data
+  spire-agent-data:
+    name: lab06-spire-agent-data
+  shared-spire:
+    name: lab06-shared-spire
+  agent-sockets:
+    name: lab06-agent-sockets
+
+networks:
+  spire-net:
+    name: lab06-spire-network
+    driver: bridge

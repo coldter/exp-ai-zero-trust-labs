@@ -1,0 +1,136 @@
+# Lab 02: Identity Provider with Keycloak
+# Components: Keycloak + PostgreSQL, Flask OIDC app, oauth2-proxy, httpbin backend
+
+services:
+  # ──────────────────────────────────────────────
+  # PostgreSQL database for Keycloak
+  # ──────────────────────────────────────────────
+  keycloak-db:
+    image: postgres:16-alpine
+    container_name: keycloak-db
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak
+    volumes:
+      - keycloak-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - zt-idp
+
+  # ──────────────────────────────────────────────
+  # Keycloak Identity Provider
+  # Auto-imports the zero-trust realm on first start
+  # ──────────────────────────────────────────────
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    container_name: keycloak
+    command:
+      - start-dev
+      - --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+    volumes:
+      - ./configs/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    ports:
+      - "8080:8080"
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200'"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+    networks:
+      - zt-idp
+
+  # ──────────────────────────────────────────────
+  # Sample Flask OIDC Application
+  # Demonstrates Authorization Code Flow with PKCE
+  # ──────────────────────────────────────────────
+  flask-app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: flask-oidc-app
+    environment:
+      FLASK_SECRET_KEY: super-secret-dev-key-change-in-prod
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_EXTERNAL_URL: http://localhost:8080
+      KEYCLOAK_REALM: zero-trust
+      OIDC_CLIENT_ID: flask-app
+      OIDC_CLIENT_SECRET: flask-app-secret
+    ports:
+      - "5000:5000"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    networks:
+      - zt-idp
+
+  # ──────────────────────────────────────────────
+  # Protected backend application (httpbin)
+  # oauth2-proxy sits in front of this
+  # ──────────────────────────────────────────────
+  httpbin:
+    image: kennethreitz/httpbin:latest
+    container_name: httpbin
+    ports:
+      - "8888:80"
+    networks:
+      - zt-idp
+
+  # ──────────────────────────────────────────────
+  # oauth2-proxy: adds OIDC auth to any app
+  # Protects httpbin without code changes
+  # ──────────────────────────────────────────────
+  oauth2-proxy:
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.6.0
+    container_name: oauth2-proxy
+    command:
+      - --http-address=0.0.0.0:4180
+      - --upstream=http://httpbin:80
+      - --provider=keycloak-oidc
+      - --provider-display-name=Keycloak
+      - --client-id=oauth2-proxy
+      - --client-secret=oauth2-proxy-secret
+      - --redirect-url=http://localhost:4180/oauth2/callback
+      - --oidc-issuer-url=http://keycloak:8080/realms/zero-trust
+      - --email-domain=*
+      - --cookie-secret=bWFrZS10aGlzLTMyLWJ5dGVzIQ==
+      - --cookie-secure=false
+      - --skip-provider-button=true
+      - --code-challenge-method=S256
+      - --insecure-oidc-allow-unverified-email=true
+      - --oidc-email-claim=preferred_username
+      - --scope=openid profile email
+    ports:
+      - "4180:4180"
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    networks:
+      - zt-idp
+
+volumes:
+  keycloak-db-data:
+
+networks:
+  zt-idp:
+    name: zt-idp
+    driver: bridge

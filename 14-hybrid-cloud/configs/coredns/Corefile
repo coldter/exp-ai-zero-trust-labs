@@ -1,0 +1,27 @@
+# CoreDNS configuration for split DNS
+# Resolves different domains to different networks:
+#   - *.onprem.internal -> on-prem network IPs
+#   - *.cloud.internal  -> cloud network IPs (via overlay subnet router)
+#   - everything else   -> upstream DNS (8.8.8.8)
+
+# On-premises zone
+onprem.internal {
+    file /etc/coredns/onprem.internal.db
+    log
+    errors
+}
+
+# Cloud zone -- these IPs are on the cloud network, reachable via subnet router
+cloud.internal {
+    file /etc/coredns/cloud.internal.db
+    log
+    errors
+}
+
+# Default zone -- forward to public DNS
+. {
+    forward . 8.8.8.8 8.8.4.4
+    cache 30
+    log
+    errors
+}

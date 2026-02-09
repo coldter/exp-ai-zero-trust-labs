@@ -1,0 +1,137 @@
+# Lab 01: Certificate Authority with step-ca
+#
+# Architecture:
+#   step-ca  -- The Certificate Authority (issues and manages certs)
+#   server   -- Nginx server with TLS cert (the "service")
+#   client   -- Nginx configured as mTLS client (verifies server, presents client cert)
+#   curl     -- Utility container for testing mTLS connections
+#
+# All containers share a single bridge network so they can resolve
+# each other by container name.
+
+services:
+  # ---------------------------------------------------------------
+  # step-ca: Smallstep Certificate Authority
+  # ---------------------------------------------------------------
+  step-ca:
+    image: smallstep/step-ca:latest
+    container_name: step-ca
+    hostname: step-ca
+    environment:
+      # Password used to decrypt the CA signing key.
+      # In production this would come from a secrets manager.
+      DOCKER_STEPCA_INIT_NAME: "Zero Trust Lab CA"
+      DOCKER_STEPCA_INIT_DNS_NAMES: "step-ca,localhost"
+      DOCKER_STEPCA_INIT_REMOTE_MANAGEMENT: "true"
+      DOCKER_STEPCA_INIT_PROVISIONER_NAME: "admin"
+      DOCKER_STEPCA_INIT_PASSWORD: "changeme-ca-password"
+    volumes:
+      - step-ca-data:/home/step
+    ports:
+      - "9000:9000"
+    networks:
+      - ca-net
+    healthcheck:
+      test: ["CMD", "step", "ca", "health", "--ca-url", "https://localhost:9000", "--root", "/home/step/certs/root_ca.crt"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  # ---------------------------------------------------------------
+  # cert-manager: Bootstrap container that issues certs for server
+  # and client, then exits. Other services wait on it.
+  # ---------------------------------------------------------------
+  cert-manager:
+    image: smallstep/step-ca:latest
+    container_name: cert-manager
+    depends_on:
+      step-ca:
+        condition: service_healthy
+    entrypoint: /bin/sh
+    command: ["/scripts/issue-certs.sh"]
+    environment:
+      CA_URL: "https://step-ca:9000"
+      CA_PASSWORD: "changeme-ca-password"
+    volumes:
+      - step-ca-data:/home/step:ro
+      - certs-data:/certs
+      - ./scripts:/scripts:ro
+    networks:
+      - ca-net
+
+  # ---------------------------------------------------------------
+  # server: Nginx configured for TLS + mTLS (verifies client certs)
+  # ---------------------------------------------------------------
+  server:
+    image: nginx:alpine
+    container_name: mtls-server
+    hostname: server
+    depends_on:
+      cert-manager:
+        condition: service_completed_successfully
+    volumes:
+      - ./configs/nginx-server.conf:/etc/nginx/conf.d/default.conf:ro
+      - certs-data:/certs:ro
+    ports:
+      - "8443:443"
+    networks:
+      - ca-net
+    healthcheck:
+      test: ["CMD", "wget", "--no-check-certificate", "-q", "-O", "/dev/null", "https://localhost:443/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------------------------------------------------------
+  # client: Nginx reverse-proxy that connects to server using mTLS
+  # ---------------------------------------------------------------
+  client:
+    image: nginx:alpine
+    container_name: mtls-client
+    hostname: client
+    depends_on:
+      cert-manager:
+        condition: service_completed_successfully
+      server:
+        condition: service_healthy
+    volumes:
+      - ./configs/nginx-client.conf:/etc/nginx/conf.d/default.conf:ro
+      - certs-data:/certs:ro
+    ports:
+      - "8080:80"
+    networks:
+      - ca-net
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:80/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------------------------------------------------------
+  # curl: Utility container for ad-hoc mTLS testing
+  # ---------------------------------------------------------------
+  curl:
+    image: curlimages/curl:latest
+    container_name: curl-client
+    depends_on:
+      cert-manager:
+        condition: service_completed_successfully
+      server:
+        condition: service_healthy
+    entrypoint: ["sleep", "infinity"]
+    volumes:
+      - certs-data:/certs:ro
+    networks:
+      - ca-net
+
+volumes:
+  step-ca-data:
+    name: lab01-step-ca-data
+  certs-data:
+    name: lab01-certs-data
+
+networks:
+  ca-net:
+    name: lab01-ca-network
+    driver: bridge

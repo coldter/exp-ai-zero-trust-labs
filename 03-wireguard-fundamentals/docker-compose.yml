@@ -1,0 +1,110 @@
+# Lab 03: WireGuard Mesh Network
+#
+# Four containers simulating separate "sites" connected by WireGuard tunnels.
+# Each container runs Alpine Linux with wireguard-tools installed.
+#
+# Network: 172.20.0.0/24 (underlay / simulated internet)
+# WireGuard: 10.0.0.0/24 (overlay tunnel addresses)
+#
+# Topology configs are mounted from configs/<topology>/ into each container.
+# Switch topologies with: make topology-full | topology-hub-spoke | topology-p2p
+
+services:
+  # ── Peer A ───────────────────────────────────────────────
+  peer-a:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: peer-a
+    hostname: peer-a
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.src_valid_mark=1
+    volumes:
+      - ./configs/active/peer-a:/etc/wireguard:ro
+      - ./configs/keys:/etc/wireguard/keys:ro
+      - ./scripts:/scripts:ro
+    networks:
+      wg-net:
+        ipv4_address: 172.20.0.10
+    command: >
+      sh -c "/scripts/setup-peer.sh peer-a && sleep infinity"
+
+  # ── Peer B ───────────────────────────────────────────────
+  peer-b:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: peer-b
+    hostname: peer-b
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.src_valid_mark=1
+    volumes:
+      - ./configs/active/peer-b:/etc/wireguard:ro
+      - ./configs/keys:/etc/wireguard/keys:ro
+      - ./scripts:/scripts:ro
+    networks:
+      wg-net:
+        ipv4_address: 172.20.0.11
+    command: >
+      sh -c "/scripts/setup-peer.sh peer-b && sleep infinity"
+
+  # ── Peer C ───────────────────────────────────────────────
+  peer-c:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: peer-c
+    hostname: peer-c
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.src_valid_mark=1
+    volumes:
+      - ./configs/active/peer-c:/etc/wireguard:ro
+      - ./configs/keys:/etc/wireguard/keys:ro
+      - ./scripts:/scripts:ro
+    networks:
+      wg-net:
+        ipv4_address: 172.20.0.12
+    command: >
+      sh -c "/scripts/setup-peer.sh peer-c && sleep infinity"
+
+  # ── Hub ──────────────────────────────────────────────────
+  hub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hub
+    hostname: hub
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    sysctls:
+      - net.ipv4.ip_forward=1
+      - net.ipv4.conf.all.src_valid_mark=1
+    volumes:
+      - ./configs/active/hub:/etc/wireguard:ro
+      - ./configs/keys:/etc/wireguard/keys:ro
+      - ./scripts:/scripts:ro
+    networks:
+      wg-net:
+        ipv4_address: 172.20.0.13
+    command: >
+      sh -c "/scripts/setup-peer.sh hub && sleep infinity"
+
+networks:
+  wg-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/24

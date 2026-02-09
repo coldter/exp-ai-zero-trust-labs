@@ -1,0 +1,115 @@
+# Lab 05: Zero-Trust SSH with Certificates
+# Components: step-ca (SSH CA), 2 SSH servers, 1 SSH client
+
+services:
+  # ──────────────────────────────────────────────
+  # step-ca: SSH Certificate Authority
+  # Issues both host and user certificates
+  # ──────────────────────────────────────────────
+  step-ca:
+    image: smallstep/step-ca:0.27.2
+    container_name: ssh-ca
+    environment:
+      DOCKER_STEPCA_INIT_NAME: "Zero Trust SSH CA"
+      DOCKER_STEPCA_INIT_DNS_NAMES: "step-ca,localhost"
+      DOCKER_STEPCA_INIT_REMOTE_MANAGEMENT: "true"
+      DOCKER_STEPCA_INIT_SSH: "true"
+      DOCKER_STEPCA_INIT_PASSWORD: "ssh-ca-password"
+    volumes:
+      - step-ca-data:/home/step
+    ports:
+      - "9000:9443"
+    healthcheck:
+      test: ["CMD", "step", "ca", "health", "--ca-url", "https://localhost:9443", "--root", "/home/step/certs/root_ca.crt"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - zt-ssh
+
+  # ──────────────────────────────────────────────
+  # SSH Server 1: "web-prod"
+  # Accepts users with admin or developer principal
+  # ──────────────────────────────────────────────
+  ssh-server-1:
+    build:
+      context: .
+      dockerfile: configs/Dockerfile.sshd
+    container_name: ssh-server-1
+    hostname: web-prod
+    environment:
+      SERVER_NAME: web-prod
+      # Comma-separated list of allowed principals
+      ALLOWED_PRINCIPALS: "admin,developer"
+    volumes:
+      - step-ca-data:/step-ca-data:ro
+      - ssh-server1-keys:/etc/ssh/keys
+      - ./scripts:/scripts:ro
+      - ./configs:/configs:ro
+    ports:
+      - "2201:22"
+    depends_on:
+      step-ca:
+        condition: service_healthy
+    networks:
+      - zt-ssh
+
+  # ──────────────────────────────────────────────
+  # SSH Server 2: "db-staging"
+  # Only accepts users with admin principal
+  # ──────────────────────────────────────────────
+  ssh-server-2:
+    build:
+      context: .
+      dockerfile: configs/Dockerfile.sshd
+    container_name: ssh-server-2
+    hostname: db-staging
+    environment:
+      SERVER_NAME: db-staging
+      ALLOWED_PRINCIPALS: "admin"
+    volumes:
+      - step-ca-data:/step-ca-data:ro
+      - ssh-server2-keys:/etc/ssh/keys
+      - ./scripts:/scripts:ro
+      - ./configs:/configs:ro
+    ports:
+      - "2202:22"
+    depends_on:
+      step-ca:
+        condition: service_healthy
+    networks:
+      - zt-ssh
+
+  # ──────────────────────────────────────────────
+  # SSH Client: User workstation
+  # Used to issue certificates and SSH into servers
+  # ──────────────────────────────────────────────
+  ssh-client:
+    build:
+      context: .
+      dockerfile: configs/Dockerfile.client
+    container_name: ssh-client
+    volumes:
+      - step-ca-data:/step-ca-data:ro
+      - ssh-client-certs:/certs
+      - ./scripts:/scripts:ro
+      - ./configs:/configs:ro
+    depends_on:
+      step-ca:
+        condition: service_healthy
+    networks:
+      - zt-ssh
+    # Keep container running
+    command: ["sleep", "infinity"]
+
+volumes:
+  step-ca-data:
+  ssh-server1-keys:
+  ssh-server2-keys:
+  ssh-client-certs:
+
+networks:
+  zt-ssh:
+    name: zt-ssh
+    driver: bridge

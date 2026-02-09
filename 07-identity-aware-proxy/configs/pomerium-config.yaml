@@ -1,0 +1,80 @@
+# Pomerium Identity-Aware Proxy Configuration
+#
+# Pomerium sits between users and backend applications. It:
+#   1. Authenticates users via an Identity Provider (Keycloak)
+#   2. Enforces route-level authorization policies
+#   3. Passes identity headers (JWT) to backend services
+#
+# This is the BeyondCorp model: access is granted per-app based on
+# identity and context, not network location.
+
+# ------------------------------------------------------------------
+# Global settings
+# ------------------------------------------------------------------
+
+# Address Pomerium listens on (HTTPS)
+address: ":443"
+
+# Metrics address
+metrics_address: ":9090"
+
+# Generate with: head -c32 /dev/urandom | base64
+# This key encrypts cookies and internal state
+shared_secret: "MbCbMd5ysJMWviEQoXR3pDfLLWLW3BnZ5SFkj5KePCk="
+cookie_secret: "V2JBbHZ0TnNQTnJOejRjb05hNmFNWVFDMUFmbGZxMWQ="
+
+# Allow insecure TLS for local dev (Pomerium generates self-signed cert)
+insecure_server: true
+
+# ------------------------------------------------------------------
+# Identity Provider: Keycloak
+# ------------------------------------------------------------------
+idp_provider: oidc
+idp_provider_url: "http://keycloak:8080/realms/zero-trust"
+idp_client_id: "pomerium"
+idp_client_secret: "pomerium-client-secret"
+
+# The URL users are redirected to for authentication
+authenticate_service_url: "https://authenticate.localhost.pomerium.io"
+
+# ------------------------------------------------------------------
+# Routes: each route maps a public URL to a backend service
+# with its own authorization policy.
+# ------------------------------------------------------------------
+routes:
+  # --- Public App ---
+  # Any authenticated user can access this application.
+  # This demonstrates basic authentication without authorization.
+  - from: "https://public.localhost.pomerium.io"
+    to: "http://public-app:3000"
+    policy:
+      - allow:
+          or:
+            - authenticated_user: true
+    pass_identity_headers: true
+
+  # --- Internal App ---
+  # Only users in the "admin" or "developer" groups can access.
+  # This demonstrates group-based authorization.
+  - from: "https://internal.localhost.pomerium.io"
+    to: "http://internal-app:3000"
+    policy:
+      - allow:
+          or:
+            - groups:
+                has: "admin"
+            - groups:
+                has: "developer"
+    pass_identity_headers: true
+
+  # --- Admin App ---
+  # Only users in the "admin" group can access.
+  # This demonstrates strict role-based access control.
+  - from: "https://admin.localhost.pomerium.io"
+    to: "http://admin-app:3000"
+    policy:
+      - allow:
+          or:
+            - groups:
+                has: "admin"
+    pass_identity_headers: true

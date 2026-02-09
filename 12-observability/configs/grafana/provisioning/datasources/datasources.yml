@@ -1,0 +1,26 @@
+# Grafana Datasource Provisioning
+# ================================
+# These datasources are automatically configured when Grafana starts.
+# No manual setup needed -- this is infrastructure-as-code for dashboards.
+
+apiVersion: 1
+
+datasources:
+  # Loki -- for log queries (LogQL)
+  - name: Loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    isDefault: true
+    editable: false
+    jsonData:
+      maxLines: 1000
+
+  # Prometheus -- for metrics queries (PromQL)
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    editable: false
+    jsonData:
+      timeInterval: "5s"

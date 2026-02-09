@@ -1,0 +1,65 @@
+# Headscale configuration for Lab 04
+# This is the open-source Tailscale coordination server.
+
+# Server URL that clients will use to connect
+server_url: http://172.30.0.10:8080
+
+# Listen address for the gRPC/HTTP API
+listen_addr: 0.0.0.0:8080
+
+# Metrics listen address
+metrics_listen_addr: 0.0.0.0:9090
+
+# IP prefixes to allocate to nodes
+# 100.64.0.0/10 is the CGNAT range used by Tailscale
+ip_prefixes:
+  - 100.64.0.0/10
+
+# DERP (Designated Encrypted Relay for Packets)
+# In production, this provides NAT traversal relay. In Docker, direct
+# connections work, so we disable external DERP.
+derp:
+  server:
+    enabled: false
+  urls: []
+  paths: []
+  auto_update_enabled: false
+  update_frequency: 24h
+
+# Disable TLS for the lab (everything is local)
+tls_cert_path: ""
+tls_key_path: ""
+
+# Database: SQLite for simplicity
+db_type: sqlite3
+db_path: /var/lib/headscale/db.sqlite
+
+# Ephemeral node inactivity timeout
+ephemeral_node_inactivity_timeout: 30m
+
+# DNS configuration
+dns:
+  magic_dns: true
+  base_domain: lab.internal
+  nameservers:
+    global:
+      - 8.8.8.8
+
+# Log level
+log:
+  level: info
+
+# ACL policy file -- updated dynamically via scripts/apply-acl.sh
+# Default: no ACL file means allow-all (dangerous in production!)
+policy:
+  path: ""
+  mode: file
+
+# Noise private key (auto-generated)
+noise:
+  private_key_path: /var/lib/headscale/noise_private.key
+
+# Prefixes
+prefixes:
+  v4: 100.64.0.0/10
+  allocation: sequential

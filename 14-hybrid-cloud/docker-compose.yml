@@ -1,0 +1,223 @@
+# Lab 14: Hybrid Cloud Bridge
+#
+# Simulates a hybrid cloud environment with three isolated Docker networks:
+#   - onprem-net (10.100.0.0/24): on-premises services and clients
+#   - cloud-net  (10.200.0.0/24): cloud services and clients
+#   - headscale-net (172.30.0.0/24): overlay control/data plane
+#
+# onprem-net and cloud-net are "internal" (no external access) and cannot
+# communicate directly. The Headscale overlay + subnet routers bridge them.
+
+services:
+
+  # ═══════════════════════════════════════════════════════════
+  # HEADSCALE COORDINATION SERVER
+  # ═══════════════════════════════════════════════════════════
+
+  headscale:
+    image: headscale/headscale:0.23.0
+    container_name: headscale
+    hostname: headscale
+    volumes:
+      - headscale-data:/var/lib/headscale
+      - ./configs/headscale-config.yaml:/etc/headscale/config.yaml:ro
+      - ./configs/acl-policies:/etc/headscale/acl-policies:ro
+    ports:
+      - "8080:8080"
+    command: serve
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.10
+    restart: unless-stopped
+
+  # ═══════════════════════════════════════════════════════════
+  # ON-PREMISES NETWORK (10.100.0.0/24)
+  # ═══════════════════════════════════════════════════════════
+
+  # On-prem application server (not on overlay -- accessed via subnet router)
+  onprem-app:
+    image: nginx:alpine
+    container_name: onprem-app
+    hostname: onprem-app
+    volumes:
+      - ./configs/onprem-app/index.html:/usr/share/nginx/html/index.html:ro
+    networks:
+      onprem-net:
+        ipv4_address: 10.100.0.10
+    restart: unless-stopped
+
+  # On-prem Tailscale client (on overlay + on-prem network)
+  onprem-client:
+    image: tailscale/tailscale:v1.76.1
+    container_name: onprem-client
+    hostname: onprem-client
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - onprem-client-state:/var/lib/tailscale
+      - ./scripts:/scripts:ro
+    environment:
+      - TS_HOSTNAME=onprem-client
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.20
+      onprem-net:
+        ipv4_address: 10.100.0.20
+    depends_on:
+      - headscale
+    restart: unless-stopped
+
+  # On-prem subnet router (bridges on-prem network to overlay)
+  onprem-router:
+    image: tailscale/tailscale:v1.76.1
+    container_name: onprem-router
+    hostname: onprem-router
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - onprem-router-state:/var/lib/tailscale
+      - ./scripts:/scripts:ro
+    environment:
+      - TS_HOSTNAME=onprem-router
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.21
+      onprem-net:
+        ipv4_address: 10.100.0.21
+    depends_on:
+      - headscale
+    restart: unless-stopped
+
+  # CoreDNS for split DNS on the on-prem side
+  coredns:
+    image: coredns/coredns:1.11.3
+    container_name: coredns
+    hostname: coredns
+    volumes:
+      - ./configs/coredns/Corefile:/etc/coredns/Corefile:ro
+      - ./configs/coredns/cloud.internal.db:/etc/coredns/cloud.internal.db:ro
+      - ./configs/coredns/onprem.internal.db:/etc/coredns/onprem.internal.db:ro
+    command: -conf /etc/coredns/Corefile
+    networks:
+      onprem-net:
+        ipv4_address: 10.100.0.53
+    restart: unless-stopped
+
+  # ═══════════════════════════════════════════════════════════
+  # CLOUD NETWORK (10.200.0.0/24)
+  # ═══════════════════════════════════════════════════════════
+
+  # Cloud application server (not on overlay -- accessed via subnet router)
+  cloud-app:
+    image: nginx:alpine
+    container_name: cloud-app
+    hostname: cloud-app
+    volumes:
+      - ./configs/cloud-app/index.html:/usr/share/nginx/html/index.html:ro
+    networks:
+      cloud-net:
+        ipv4_address: 10.200.0.10
+    restart: unless-stopped
+
+  # Cloud Tailscale client (on overlay + cloud network)
+  cloud-client:
+    image: tailscale/tailscale:v1.76.1
+    container_name: cloud-client
+    hostname: cloud-client
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - cloud-client-state:/var/lib/tailscale
+      - ./scripts:/scripts:ro
+    environment:
+      - TS_HOSTNAME=cloud-client
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.30
+      cloud-net:
+        ipv4_address: 10.200.0.20
+    depends_on:
+      - headscale
+    restart: unless-stopped
+
+  # Cloud subnet router (primary -- bridges cloud network to overlay)
+  cloud-router:
+    image: tailscale/tailscale:v1.76.1
+    container_name: cloud-router
+    hostname: cloud-router
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - cloud-router-state:/var/lib/tailscale
+      - ./scripts:/scripts:ro
+    environment:
+      - TS_HOSTNAME=cloud-router
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.31
+      cloud-net:
+        ipv4_address: 10.200.0.21
+    depends_on:
+      - headscale
+    restart: unless-stopped
+
+  # Cloud subnet router 2 (failover)
+  cloud-router-2:
+    image: tailscale/tailscale:v1.76.1
+    container_name: cloud-router-2
+    hostname: cloud-router-2
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    sysctls:
+      - net.ipv4.ip_forward=1
+    volumes:
+      - cloud-router2-state:/var/lib/tailscale
+      - ./scripts:/scripts:ro
+    environment:
+      - TS_HOSTNAME=cloud-router-2
+    networks:
+      headscale-net:
+        ipv4_address: 172.30.0.32
+      cloud-net:
+        ipv4_address: 10.200.0.22
+    depends_on:
+      - headscale
+    restart: unless-stopped
+
+networks:
+  headscale-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+  onprem-net:
+    driver: bridge
+    internal: true       # Isolated -- no external access
+    ipam:
+      config:
+        - subnet: 10.100.0.0/24
+
+  cloud-net:
+    driver: bridge
+    internal: true       # Isolated -- no external access
+    ipam:
+      config:
+        - subnet: 10.200.0.0/24
+
+volumes:
+  headscale-data:
+  onprem-client-state:
+  onprem-router-state:
+  cloud-client-state:
+  cloud-router-state:
+  cloud-router2-state:

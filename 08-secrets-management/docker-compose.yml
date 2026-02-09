@@ -1,0 +1,90 @@
+# Lab 08: Dynamic Secrets with HashiCorp Vault
+#
+# Services:
+#   - vault:    HashiCorp Vault server (dev mode for quick start)
+#   - postgres: PostgreSQL database (target for dynamic secrets)
+#   - app:      Sample Python app that gets DB creds from Vault
+
+services:
+  # ---------------------------------------------------------------
+  # Vault Server
+  # Running in dev mode: auto-unsealed, root token = "root-token"
+  # In production, you'd use a file/consul backend and manual unseal
+  # ---------------------------------------------------------------
+  vault:
+    image: hashicorp/vault:1.15
+    container_name: vault-server
+    ports:
+      - "8200:8200"
+    environment:
+      # Dev mode settings
+      VAULT_DEV_ROOT_TOKEN_ID: root-token
+      VAULT_DEV_LISTEN_ADDRESS: 0.0.0.0:8200
+      VAULT_ADDR: http://127.0.0.1:8200
+      VAULT_LOG_LEVEL: info
+    cap_add:
+      - IPC_LOCK    # Prevents Vault memory from being swapped to disk
+    networks:
+      - vault-net
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------------------------------------------------------
+  # PostgreSQL Database
+  # This is the database Vault will manage dynamic credentials for
+  # ---------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: vault-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: vault_admin
+      POSTGRES_PASSWORD: vault_admin_password
+      POSTGRES_DB: appdb
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - vault-net
+    healthcheck:
+      test: ["CMD-LINE", "pg_isready -U vault_admin -d appdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---------------------------------------------------------------
+  # Sample Application
+  # Python Flask app that authenticates to Vault via AppRole,
+  # retrieves dynamic DB credentials, and queries PostgreSQL
+  # ---------------------------------------------------------------
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: vault-sample-app
+    ports:
+      - "5000:5000"
+    environment:
+      VAULT_ADDR: http://vault:8200
+      VAULT_ROLE_ID_FILE: /tmp/role_id
+      VAULT_SECRET_ID_FILE: /tmp/secret_id
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: appdb
+    depends_on:
+      vault:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - vault-net
+
+volumes:
+  postgres-data:
+
+networks:
+  vault-net:
+    driver: bridge

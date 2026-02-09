@@ -1,0 +1,19 @@
+# Grafana Dashboard Provisioning
+# ===============================
+# Tell Grafana where to find dashboard JSON files.
+# Dashboards are loaded on startup and refreshed automatically.
+
+apiVersion: 1
+
+providers:
+  - name: 'Zero Trust Dashboards'
+    orgId: 1
+    folder: 'Zero Trust'
+    type: file
+    disableDeletion: false
+    editable: true
+    updateIntervalSeconds: 10
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: false

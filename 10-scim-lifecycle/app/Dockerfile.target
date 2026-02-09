@@ -1,0 +1,14 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY requirements-target.txt requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY scim_target.py .
+
+RUN mkdir -p /data
+
+EXPOSE 8001
+
+CMD ["python", "scim_target.py"]

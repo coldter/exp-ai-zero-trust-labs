@@ -1,0 +1,80 @@
+# Alert Rules for Zero-Trust Observability Lab
+# =============================================
+# These Prometheus alerting rules detect security-relevant events.
+# Each rule includes annotations explaining why it matters.
+
+groups:
+  - name: zero_trust_auth_alerts
+    rules:
+      # -------------------------------------------------------------------
+      # Brute Force Detection
+      # A high rate of failed logins suggests credential stuffing or brute
+      # force attack. Threshold: >20 failures in 5 minutes.
+      # -------------------------------------------------------------------
+      - alert: BruteForceDetected
+        expr: rate(auth_events_total{event_type="auth_failure"}[5m]) * 300 > 20
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Brute force attack detected"
+          description: "More than 20 failed login attempts in the last 5 minutes. Rate: {{ $value | printf \"%.0f\" }} failures/5min."
+          runbook: "1. Check source IPs in Loki. 2. Block offending IPs. 3. Verify no successful breach."
+
+      # -------------------------------------------------------------------
+      # Impossible Travel
+      # A user authenticated from two geographically distant locations
+      # within a time window too short for physical travel.
+      # -------------------------------------------------------------------
+      - alert: ImpossibleTravel
+        expr: impossible_travel_events_total > 0
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Impossible travel detected"
+          description: "A user logged in from two distant locations within minutes. This strongly suggests credential compromise."
+          runbook: "1. Identify the user. 2. Force session termination. 3. Reset credentials. 4. Check access logs for data exfiltration."
+
+      # -------------------------------------------------------------------
+      # Privilege Escalation
+      # A user's privileges were elevated. This may be legitimate (admin
+      # granting access) or malicious (attacker escalating after compromise).
+      # -------------------------------------------------------------------
+      - alert: PrivilegeEscalation
+        expr: increase(auth_events_total{event_type="privilege_change"}[5m]) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Privilege escalation event detected"
+          description: "A user's privileges were changed. Verify this was an authorized action."
+          runbook: "1. Identify who changed privileges. 2. Verify change was authorized. 3. Check for subsequent suspicious access."
+
+      # -------------------------------------------------------------------
+      # High Error Rate
+      # The event generator (representing your auth service) is returning
+      # a high rate of errors, which may indicate an attack or failure.
+      # -------------------------------------------------------------------
+      - alert: HighAuthErrorRate
+        expr: rate(auth_events_total{event_type="auth_failure"}[2m]) / (rate(auth_events_total[2m]) + 0.001) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High authentication error rate"
+          description: "More than 50% of auth events are failures over the last 2 minutes."
+
+      # -------------------------------------------------------------------
+      # No Auth Events (Dead Service)
+      # If there are zero auth events, the auth service may be down.
+      # A blind spot in your observability pipeline is a security risk.
+      # -------------------------------------------------------------------
+      - alert: AuthServiceSilent
+        expr: rate(auth_events_total[5m]) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Auth service appears silent"
+          description: "No authentication events received in the last 5 minutes. The auth service may be down, or log shipping is broken."

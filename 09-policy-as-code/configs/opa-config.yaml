@@ -1,0 +1,24 @@
+# OPA Server Configuration
+# ========================
+# Configures OPA to:
+#   1. Serve policies via REST API
+#   2. Fetch policy bundles from the bundle server
+#   3. Log all decisions to console (for learning/debugging)
+
+services:
+  # Bundle service: OPA periodically fetches policy bundles
+  # from the bundle server. This enables GitOps workflows:
+  # change policy -> build bundle -> OPA picks it up automatically.
+  bundles:
+    authz-bundle:
+      # URL of the bundle server
+      resource: http://bundle-server:80/bundle.tar.gz
+      # How often OPA checks for updated bundles (10 seconds for lab)
+      polling:
+        min_delay_seconds: 10
+        max_delay_seconds: 15
+
+# Decision logging: log every policy decision to console
+# In production, you'd send these to a centralized logging system.
+decision_logs:
+  console: true

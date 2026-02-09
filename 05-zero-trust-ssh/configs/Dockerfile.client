@@ -1,0 +1,21 @@
+# SSH Client container for issuing certs and connecting to servers
+
+FROM alpine:3.19
+
+RUN apk add --no-cache \
+    openssh-client \
+    bash \
+    curl \
+    jq \
+    step-cli
+
+# Create directories for certificates
+RUN mkdir -p /certs /root/.ssh
+
+# Disable strict host key checking for lab convenience
+# (In production, use host certificates instead)
+RUN echo "StrictHostKeyChecking no" >> /etc/ssh/ssh_config && \
+    echo "UserKnownHostsFile /dev/null" >> /etc/ssh/ssh_config && \
+    echo "LogLevel ERROR" >> /etc/ssh/ssh_config
+
+CMD ["sleep", "infinity"]
